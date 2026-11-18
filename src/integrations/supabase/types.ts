@@ -51,8 +51,11 @@ export type Database = {
         Row: {
           bio: string | null
           certifications: string | null
+          contact_email: string | null
+          contact_phone: string | null
           created_at: string
           display_order: number
+          experience: string | null
           id: string
           is_active: boolean
           name: string
@@ -64,8 +67,11 @@ export type Database = {
         Insert: {
           bio?: string | null
           certifications?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
           created_at?: string
           display_order?: number
+          experience?: string | null
           id?: string
           is_active?: boolean
           name: string
@@ -77,8 +83,11 @@ export type Database = {
         Update: {
           bio?: string | null
           certifications?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
           created_at?: string
           display_order?: number
+          experience?: string | null
           id?: string
           is_active?: boolean
           name?: string

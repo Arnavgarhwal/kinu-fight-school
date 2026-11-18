@@ -8,6 +8,13 @@
       "when": 1794797419150,
       "tag": "0000_tighten_public_complaint_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794968955455,
+      "tag": "0001_expand_coach_profiles",
+      "breakpoints": true
     }
   ]
 }

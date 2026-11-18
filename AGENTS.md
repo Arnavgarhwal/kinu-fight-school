@@ -32,3 +32,4 @@ use the editor.
 ## Application architecture
 
 - Keep public and admin pages in TanStack file routes and isolate all private inquiry CRUD and admin credential checks inside server functions; inquiry records contain personal contact details and must never be exposed to anonymous browser queries.
+- Enforce every team action in server functions using verified Cloud Auth roles and MFA; keep owner-only screens separate from the normal team panel so client-side visibility never serves as authorization.

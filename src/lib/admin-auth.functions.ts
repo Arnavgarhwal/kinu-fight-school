@@ -102,38 +102,51 @@ async function isLocked(supabaseAdmin: { from: (t: string) => any }, key: string
   return Boolean(data?.locked_until && new Date(data.locked_until).getTime() > Date.now());
 }
 
-/**
- * Turns a username into the address Supabase signs in with. Unknown usernames and locked
- * accounts both come back as a dead address, so the browser always shows one generic error.
- */
-export const resolveLoginEmail = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => z.object({ username: z.string().trim().min(1).max(120) }).parse(input))
+/** Resolves usernames privately and authenticates without returning account email addresses. */
+export const authenticateTeamMember = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) => z.object({
+    username: z.string().trim().min(1).max(120),
+    password: z.string().min(1).max(200),
+  }).parse(input))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const trimmed = data.username.toLowerCase();
+    const username = data.username.trim().toLowerCase();
+    const lockKey = `user:${username}`;
+    if (await isLocked(supabaseAdmin, lockKey)) return { ok: false as const };
 
-    if (trimmed.includes("@")) return { email: trimmed };
+    let email = username.includes("@") ? username : decoyEmail();
+    if (!username.includes("@")) {
+      const { data: profile } = await supabaseAdmin
+        .from("profiles")
+        .select("user_id, is_disabled")
+        .eq("username", username)
+        .maybeSingle();
+      if (profile && !profile.is_disabled) {
+        const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(profile.user_id);
+        email = authUser.user?.email ?? email;
+      }
+    }
 
-    if (await isLocked(supabaseAdmin, `user:${trimmed}`)) return { email: decoyEmail() };
+    const { data: signedIn, error } = await serverClient().auth.signInWithPassword({ email, password: data.password });
+    if (error || !signedIn.session || !signedIn.user) {
+      await noteFailure(supabaseAdmin, lockKey);
+      return { ok: false as const };
+    }
 
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
-      .select("user_id, is_disabled")
-      .eq("username", trimmed)
-      .maybeSingle();
-    if (!profile || profile.is_disabled) return { email: decoyEmail() };
+    const identity = await buildIdentity(signedIn.user.id, signedIn.session.access_token);
+    if (!identity.authenticated) {
+      await serverClient(signedIn.session.access_token).auth.signOut();
+      await noteFailure(supabaseAdmin, lockKey);
+      return { ok: false as const };
+    }
 
-    const { data: user } = await supabaseAdmin.auth.admin.getUserById(profile.user_id);
-    return { email: user?.user?.email ?? decoyEmail() };
-  });
-
-/** The browser reports a rejected sign-in so the lockout counter can move. */
-export const noteLoginFailure = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => z.object({ username: z.string().trim().min(1).max(120) }).parse(input))
-  .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await noteFailure(supabaseAdmin, `user:${data.username.toLowerCase()}`);
-    return { ok: true as const };
+    await clearFailures(supabaseAdmin, lockKey);
+    await supabaseAdmin.from("profiles").update({ last_login_at: new Date().toISOString() }).eq("user_id", identity.userId);
+    return {
+      ok: true as const,
+      accessToken: signedIn.session.access_token,
+      refreshToken: signedIn.session.refresh_token,
+    };
   });
 
 /** Reports a wrong authenticator or backup code, for the same lockout on the verification step. */

@@ -24,7 +24,7 @@ function publicClient() {
 export const listPublicCoaches = createServerFn({ method: "GET" }).handler(async () => {
   const { data, error } = await publicClient()
     .from("coaches")
-    .select("id, name, role, bio, specialization, certifications, photo_url, display_order")
+    .select("id, name, role, bio, specialization, certifications, photo_url, display_order, experience, contact_email, contact_phone")
     .order("display_order", { ascending: true });
   if (error) {
     console.error("Coaches could not be loaded.", error);
