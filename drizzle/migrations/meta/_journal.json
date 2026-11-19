@@ -15,6 +15,20 @@
       "when": 1794968955455,
       "tag": "0001_expand_coach_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795059734908,
+      "tag": "0002_secure_owner_first_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795059840192,
+      "tag": "0003_configure_owner_first_invite",
+      "breakpoints": true
     }
   ]
 }

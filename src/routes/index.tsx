@@ -251,7 +251,7 @@ function KeeayoHome() {
               <div className="aspect-[3/4] overflow-hidden bg-muted sm:aspect-auto sm:min-h-80">
                 {headCoach.photo_url ? <img src={headCoach.photo_url} alt={`${headCoach.name}, ${headCoach.role} of Keeayo Academy`} className="size-full object-cover object-top" /> : <div className="grid size-full place-items-center font-display text-7xl font-bold text-foreground/15">{initials(headCoach.name)}</div>}
               </div>
-              <div className="flex flex-col justify-center p-6 md:p-10"><p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase text-kinu-gold"><Trophy size={15} /> {headCoach.role}</p><h3 className="font-display text-3xl font-bold uppercase md:text-5xl">{headCoach.name}</h3>{headCoach.bio && <p className="mt-4 max-w-md text-sm leading-7 text-muted-foreground">{headCoach.bio}</p>}{headCoach.specialization && <span className="mt-6 flex items-center gap-2 text-xs font-semibold uppercase text-foreground/70"><Shield size={15} className="text-kinu-red" /> {headCoach.specialization}</span>}</div>
+              <div className="flex flex-col justify-center p-6 md:p-10"><p className="mb-4 flex items-center gap-2 text-xs font-bold uppercase text-kinu-gold"><Trophy size={15} /> {headCoach.role}</p><h3 className="font-display text-3xl font-bold uppercase md:text-5xl">{headCoach.name}</h3>{headCoach.bio && <p className="mt-4 max-w-md text-sm leading-7 text-muted-foreground">{headCoach.bio}</p>}{headCoach.specialization && <span className="mt-6 flex items-center gap-2 text-xs font-semibold uppercase text-foreground/70"><Shield size={15} className="text-kinu-red" /> {headCoach.specialization}</span>}{headCoach.certifications && <p className="mt-4 text-sm leading-6 text-muted-foreground">{headCoach.certifications}</p>}{headCoach.experience && <p className="mt-3 text-sm text-muted-foreground">{headCoach.experience}</p>}<div className="mt-5 flex flex-wrap gap-4 text-sm">{headCoach.contact_phone && <a className="font-semibold text-kinu-gold hover:text-foreground" href={`tel:${headCoach.contact_phone}`}>{headCoach.contact_phone}</a>}{headCoach.contact_email && <a className="font-semibold text-kinu-gold hover:text-foreground" href={`mailto:${headCoach.contact_email}`}>{headCoach.contact_email}</a>}</div></div>
             </article>}
             {otherCoaches.map((coach) => <article key={coach.id} className="border-b border-r border-border p-5 md:p-6">
               <div className="mb-5 aspect-[4/3] overflow-hidden bg-muted">
@@ -260,6 +260,9 @@ function KeeayoHome() {
               <p className="text-xs font-bold uppercase tracking-[0.08em] text-kinu-gold">{coach.role}</p>
               <h3 className="mt-1 font-display text-2xl font-bold uppercase">{coach.name}</h3>
               {coach.specialization && <p className="mt-1 text-xs text-muted-foreground">{coach.specialization}</p>}
+              {coach.certifications && <p className="mt-3 text-sm leading-6 text-muted-foreground">{coach.certifications}</p>}
+              {coach.experience && <p className="mt-3 text-sm text-muted-foreground">{coach.experience}</p>}
+              {(coach.contact_phone || coach.contact_email) && <div className="mt-4 grid gap-2 text-sm">{coach.contact_phone && <a className="font-semibold text-kinu-gold hover:text-foreground" href={`tel:${coach.contact_phone}`}>{coach.contact_phone}</a>}{coach.contact_email && <a className="break-all font-semibold text-kinu-gold hover:text-foreground" href={`mailto:${coach.contact_email}`}>{coach.contact_email}</a>}</div>}
             </article>)}
           </div>}
         </div>

@@ -4,7 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, Check, Clock3, LogOut, MessageCircle, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { deleteKinuInquiry, getKinuAdminSession, listKinuInquiries, loginKinuAdmin, logoutKinuAdmin, updateKinuInquiryStatus } from "@/lib/kinu-admin.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { authenticateTeamMember, completeInitialOwnerInvitation, confirmMfaSession, deleteManagedCoach, finishPasswordSetup, getAdminIdentity, inviteTeamMember, listManagedCoaches, listKinuInquiries, listTeamMembers, sendInitialOwnerInvitation, storeOwnerBackupCodes, updateKinuInquiryStatus, updateTeamMemberState, saveManagedCoach } from "@/lib/admin-auth.functions";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Inquiry = Tables<"kinu_inquiries">;

@@ -149,6 +149,94 @@ export const authenticateTeamMember = createServerFn({ method: "POST" })
     };
   });
 
+/** Sends at most one password-setup invitation, only to the approved owner address. */
+export const sendInitialOwnerInvitation = createServerFn({ method: "POST" }).handler(async () => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: ownerSetup } = await supabaseAdmin
+    .from("owner_setup")
+    .select("owner_email, owner_username, invitation_sent")
+    .eq("singleton", true)
+    .maybeSingle();
+  if (!ownerSetup?.owner_email || !ownerSetup.owner_username || ownerSetup.invitation_sent) {
+    return { sent: false as const };
+  }
+
+  const { count } = await supabaseAdmin.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "super_admin");
+  if ((count ?? 0) > 0) return { sent: false as const };
+
+  const { data: claimed } = await supabaseAdmin.from("owner_setup")
+    .update({ invitation_sent: true, updated_at: new Date().toISOString() })
+    .eq("singleton", true)
+    .eq("invitation_sent", false)
+    .select("owner_email")
+    .maybeSingle();
+  if (!claimed?.owner_email) return { sent: false as const };
+
+  const request = getRequest();
+  const origin = request?.headers.get("origin") ?? new URL(request?.url ?? "https://keeayo-academy.lovable.app").origin;
+  const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(claimed.owner_email, {
+    redirectTo: `${origin}/admin/accept-invite`,
+  });
+  if (error) {
+    await supabaseAdmin.from("owner_setup")
+      .update({ invitation_sent: false, updated_at: new Date().toISOString() })
+      .eq("singleton", true);
+    console.error("Owner setup invitation could not be sent.", error);
+    return { sent: false as const };
+  }
+  return { sent: true as const };
+});
+
+/** Converts only the approved, authenticated invitation into the first owner role. */
+export const completeInitialOwnerInvitation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const email = typeof context.claims.email === "string" ? context.claims.email.toLowerCase() : "";
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: setup } = await supabaseAdmin.from("owner_setup")
+      .select("owner_email, owner_username, invitation_sent")
+      .eq("singleton", true)
+      .maybeSingle();
+    if (!setup?.invitation_sent || !setup.owner_email || !setup.owner_username || email !== setup.owner_email.toLowerCase()) {
+      throw new Error("This setup invitation is not valid.");
+    }
+
+    const { data: existing } = await supabaseAdmin.from("user_roles")
+      .select("id")
+      .eq("role", "super_admin")
+      .limit(1);
+    if (existing?.length) throw new Error("This setup invitation has already been used.");
+
+    const { error: roleError } = await supabaseAdmin.from("user_roles").insert({ user_id: context.userId, role: "super_admin" });
+    if (roleError) throw new Error("Owner access couldn't be completed.");
+    const { error: profileError } = await supabaseAdmin.from("profiles").upsert({
+      user_id: context.userId,
+      display_name: "Arnav Garhwal",
+      username: setup.owner_username,
+      contact_email: setup.owner_email,
+      is_disabled: false,
+      must_set_password: true,
+      created_by: context.userId,
+    });
+    if (profileError) throw new Error("Owner profile couldn't be completed.");
+    return { ok: true as const };
+  });
+
+export const storeOwnerBackupCodes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ codes: z.array(z.string().regex(/^[A-Z0-9]{10}$/)).length(8) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: owner } = await context.supabase.from("user_roles").select("id").eq("user_id", context.userId).eq("role", "super_admin").maybeSingle();
+    const { data: verified } = await context.supabase.rpc("mfa_verified");
+    if (!owner || !verified) throw new Error("Complete two-step verification before saving recovery codes.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const codes = await Promise.all(data.codes.map(async (code) => ({ user_id: context.userId, code_hash: await sha256(code.toLowerCase()) })));
+    await supabaseAdmin.from("mfa_backup_codes").delete().eq("user_id", context.userId);
+    const { error } = await supabaseAdmin.from("mfa_backup_codes").insert(codes);
+    if (error) throw new Error("Recovery codes couldn't be saved.");
+    return { ok: true as const };
+  });
+
 /** Reports a wrong authenticator or backup code, for the same lockout on the verification step. */
 export const noteMfaFailure = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -170,6 +258,7 @@ async function buildIdentity(userId: string, token: string): Promise<AdminIdenti
 
   const { data: roleRows } = await client.from("user_roles").select("role").eq("user_id", userId);
   const roles = (roleRows ?? []).map((row) => row.role as TeamRole);
+  if (roles.length === 0) return { authenticated: false } as const;
   const role: TeamRole = roles.includes("super_admin") ? "super_admin" : roles.includes("admin") ? "admin" : "staff";
 
   const [{ data: mfaEnrolledRow }, { data: mfaVerifiedRow }] = await Promise.all([
@@ -270,6 +359,142 @@ export const confirmMfaSession = createServerFn({ method: "POST" })
       expires_at: data.remember ? new Date(Date.now() + 7 * 86400_000).toISOString() : null,
     }, { onConflict: "session_id" });
     await clearFailures(supabaseAdmin, `mfa:${context.userId}`);
+    return { ok: true as const };
+  });
+
+export const inviteTeamMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    email: z.string().trim().email().max(254),
+    displayName: z.string().trim().min(2).max(80),
+    username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,40}$/),
+    role: z.enum(["admin", "staff"]),
+    permissions: z.array(z.enum(STAFF_PERMISSIONS)).default([]),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const inviter = await requireTeam(context.supabase, context.userId);
+    if (inviter.role === "staff" || (data.role === "admin" && inviter.role !== "super_admin")) throw new Error("Not allowed.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const rawToken = crypto.randomUUID() + crypto.randomUUID();
+    const tokenHash = await sha256(rawToken);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+    const { data: invitation, error: inviteRowError } = await supabaseAdmin.from("invitations").insert({
+      email: data.email.toLowerCase(),
+      role: data.role,
+      token_hash: tokenHash,
+      invited_by: context.userId,
+      expires_at: expiresAt,
+      display_name: data.displayName,
+      username: data.username,
+      permissions: data.permissions,
+    }).select("id").single();
+    if (inviteRowError || !invitation) throw new Error("This invitation couldn't be prepared.");
+
+    const origin = getRequest()?.headers.get("origin") ?? "https://keeayo-academy.lovable.app";
+    const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(data.email.toLowerCase(), {
+      redirectTo: `${origin}/admin/accept-invite?invite=${encodeURIComponent(rawToken)}`,
+      data: { display_name: data.displayName, username: data.username },
+    });
+    if (error) {
+      await supabaseAdmin.from("invitations").delete().eq("id", invitation.id);
+      console.error("Team invitation could not be sent.", error);
+      throw new Error("The invitation email couldn't be sent.");
+    }
+
+    return { ok: true as const };
+  });
+
+export const completeTeamInvitation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ token: z.string().min(32).max(100) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const email = typeof context.claims.email === "string" ? context.claims.email.toLowerCase() : "";
+    const tokenHash = await sha256(data.token);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: invitation, error } = await supabaseAdmin.from("invitations")
+      .select("id, email, role, expires_at, accepted_at, display_name, username, permissions")
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
+    if (error || !invitation || invitation.accepted_at || new Date(invitation.expires_at).getTime() <= Date.now() || invitation.email.toLowerCase() !== email) {
+      throw new Error("This setup invitation is no longer valid.");
+    }
+    const username = invitation.username;
+    const displayName = invitation.display_name;
+    const { error: profileError } = await supabaseAdmin.from("profiles").upsert({
+      user_id: context.userId,
+      display_name: displayName,
+      username,
+      contact_email: email,
+      is_disabled: false,
+      must_set_password: false,
+      created_by: context.userId,
+    });
+    if (profileError) throw new Error("Your account couldn't be completed.");
+    const { error: roleError } = await supabaseAdmin.from("user_roles").insert({ user_id: context.userId, role: invitation.role });
+    if (roleError && roleError.code !== "23505") throw new Error("Your account access couldn't be completed.");
+    const { error: acceptedError } = await supabaseAdmin.from("invitations").update({ accepted_at: new Date().toISOString() }).eq("id", invitation.id).is("accepted_at", null);
+    if (acceptedError) throw new Error("This setup invitation has already been used.");
+    if (invitation.role === "staff" && Array.isArray(invitation.permissions) && invitation.permissions.length > 0) {
+      const rows = invitation.permissions.filter((permission): permission is StaffPermission => STAFF_PERMISSIONS.includes(permission as StaffPermission))
+        .map((permission) => ({ user_id: context.userId, permission, granted: true }));
+      if (rows.length) await supabaseAdmin.from("staff_permissions").insert(rows);
+    }
+    return { role: invitation.role };
+  });
+
+export const listTeamMembers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const identity = await requireTeam(context.supabase, context.userId);
+    if (identity.role === "staff") throw new Error("Not allowed.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profiles, error } = await context.supabase
+      .from("profiles")
+      .select("user_id, display_name, username, contact_email, is_disabled, created_at, last_login_at")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error("Team accounts couldn't be loaded.");
+    const { data: roleRows } = await supabaseAdmin.from("user_roles").select("user_id, role");
+    const roles = new Map((roleRows ?? []).map((row) => [row.user_id, row.role]));
+    const visibleProfiles = (profiles ?? []).filter((profile) => identity.role === "super_admin" || roles.get(profile.user_id) !== "super_admin");
+    const { data: invitations } = await supabaseAdmin.from("invitations")
+      .select("id, email, role, created_at, expires_at, accepted_at, invited_by, display_name, username")
+      .is("accepted_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false });
+    return {
+      members: visibleProfiles.map((profile) => ({
+        userId: profile.user_id,
+        displayName: profile.display_name,
+        username: profile.username,
+        email: profile.contact_email ?? "",
+        role: roles.get(profile.user_id) ?? "staff",
+        disabled: profile.is_disabled,
+        createdAt: profile.created_at,
+        lastLoginAt: profile.last_login_at,
+      })),
+      pendingInvitations: (invitations ?? []).filter((invitation) => identity.role === "super_admin" || invitation.role === "staff").map((invitation) => ({
+        id: invitation.id,
+        displayName: invitation.display_name,
+        username: invitation.username,
+        email: invitation.email,
+        role: invitation.role,
+        createdAt: invitation.created_at,
+        expiresAt: invitation.expires_at,
+      })),
+    };
+  });
+
+export const updateTeamMemberState = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ userId: z.string().uuid(), disabled: z.boolean() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const actor = await requireTeam(context.supabase, context.userId);
+    if (actor.role === "staff" || data.userId === context.userId) throw new Error("Not allowed.");
+    const { data: targetRole } = await context.supabase.from("user_roles").select("role").eq("user_id", data.userId).maybeSingle();
+    if (targetRole?.role === "super_admin" || (targetRole?.role === "admin" && actor.role !== "super_admin")) throw new Error("Not allowed.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("profiles").update({ is_disabled: data.disabled }).eq("user_id", data.userId);
+    if (error) throw new Error("This team account couldn't be updated.");
     return { ok: true as const };
   });
 

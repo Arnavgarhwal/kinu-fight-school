@@ -20,7 +20,7 @@ const coachSchema = z.object({
 
 async function authorizeContentManager(supabase: Parameters<typeof requireTeam>[0], userId: string) {
   const identity = await requireTeam(supabase, userId);
-  if (identity.role === "staff") throw new Error("Not allowed.");
+  if (identity.role !== "admin" && identity.role !== "super_admin") throw new Error("Not allowed.");
 }
 
 export const listManagedCoaches = createServerFn({ method: "GET" })

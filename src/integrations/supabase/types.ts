@@ -483,6 +483,30 @@ export type Database = {
         }
         Relationships: []
       }
+      owner_setup: {
+        Row: {
+          invitation_sent: boolean
+          owner_email: string | null
+          owner_username: string | null
+          singleton: boolean
+          updated_at: string
+        }
+        Insert: {
+          invitation_sent?: boolean
+          owner_email?: string | null
+          owner_username?: string | null
+          singleton?: boolean
+          updated_at?: string
+        }
+        Update: {
+          invitation_sent?: boolean
+          owner_email?: string | null
+          owner_username?: string | null
+          singleton?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       popups: {
         Row: {
           button_link: string | null
