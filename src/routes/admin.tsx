@@ -5,7 +5,12 @@ import { ArrowLeft, Check, Clock3, LogOut, MessageCircle, RefreshCw, Search, Shi
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { authenticateTeamMember, completeInitialOwnerInvitation, confirmMfaSession, deleteManagedCoach, finishPasswordSetup, getAdminIdentity, inviteTeamMember, listManagedCoaches, listKinuInquiries, listTeamMembers, sendInitialOwnerInvitation, storeOwnerBackupCodes, updateKinuInquiryStatus, updateTeamMemberState, saveManagedCoach } from "@/lib/admin-auth.functions";
+import { authenticateTeamMember, getAdminIdentity } from "@/lib/admin-auth.functions";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CoachesManager } from "@/components/admin/CoachesManager";
+import { OwnerPanel } from "@/components/admin/OwnerPanel";
+import { AdminTeamPanel } from "@/components/admin/AdminTeamPanel";
+import { listKinuInquiries, updateKinuInquiryStatus, deleteKinuInquiry } from "@/lib/kinu-admin.functions";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Inquiry = Tables<"kinu_inquiries">;

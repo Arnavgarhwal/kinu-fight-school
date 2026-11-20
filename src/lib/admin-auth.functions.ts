@@ -241,11 +241,14 @@ export const storeOwnerBackupCodes = createServerFn({ method: "POST" })
 export const noteMfaFailure = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await noteFailure(context.supabase as never, `mfa:${context.userId}`);
+    const { data: isOwner } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "super_admin" });
+    if (!isOwner) throw new Error("Not allowed.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await noteFailure(supabaseAdmin, `mfa:${context.userId}`);
     return { ok: true as const };
   });
 
-async function buildIdentity(userId: string, token: string): Promise<AdminIdentity> {
+async function buildIdentity(userId: string, token: string): Promise<AdminIdentity | AnonymousIdentity> {
   const client = serverClient(token);
   const { data: profile, error: profileError } = await client
     .from("profiles")
@@ -253,7 +256,7 @@ async function buildIdentity(userId: string, token: string): Promise<AdminIdenti
     .eq("user_id", userId)
     .maybeSingle();
   if (profileError || !profile || profile.is_disabled) {
-    return { authenticated: false } as unknown as AdminIdentity;
+    return { authenticated: false };
   }
 
   const { data: roleRows } = await client.from("user_roles").select("role").eq("user_id", userId);
@@ -447,12 +450,12 @@ export const listTeamMembers = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const identity = await requireTeam(context.supabase, context.userId);
     if (identity.role === "staff") throw new Error("Not allowed.");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: profiles, error } = await context.supabase
       .from("profiles")
       .select("user_id, display_name, username, contact_email, is_disabled, created_at, last_login_at")
       .order("created_at", { ascending: false });
     if (error) throw new Error("Team accounts couldn't be loaded.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: roleRows } = await supabaseAdmin.from("user_roles").select("user_id, role");
     const roles = new Map((roleRows ?? []).map((row) => [row.user_id, row.role]));
     const visibleProfiles = (profiles ?? []).filter((profile) => identity.role === "super_admin" || roles.get(profile.user_id) !== "super_admin");
@@ -496,6 +499,20 @@ export const updateTeamMemberState = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.from("profiles").update({ is_disabled: data.disabled }).eq("user_id", data.userId);
     if (error) throw new Error("This team account couldn't be updated.");
     return { ok: true as const };
+  });
+
+export const listOwnerAuditLog = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const identity = await requireTeam(context.supabase, context.userId);
+    if (identity.role !== "super_admin" || !identity.mfaVerified) throw new Error("Not allowed.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.from("audit_log")
+      .select("id, actor_label, action, target_type, target_id, details, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error("The activity history couldn't be loaded.");
+    return data;
   });
 
 /** After a real authenticator code, optionally keep this device trusted for a week. */

@@ -29,6 +29,13 @@
       "when": 1795059840192,
       "tag": "0003_configure_owner_first_invite",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795180130390,
+      "tag": "0004_add_secure_invitation_fields_and_tighten_grants",
+      "breakpoints": true
     }
   ]
 }

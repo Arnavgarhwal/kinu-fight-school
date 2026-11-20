@@ -319,32 +319,41 @@ export type Database = {
         Row: {
           accepted_at: string | null
           created_at: string
+          display_name: string
           email: string
           expires_at: string
           id: string
           invited_by: string | null
+          permissions: Json
           role: Database["public"]["Enums"]["app_role"]
           token_hash: string
+          username: string
         }
         Insert: {
           accepted_at?: string | null
           created_at?: string
+          display_name?: string
           email: string
           expires_at: string
           id?: string
           invited_by?: string | null
+          permissions?: Json
           role: Database["public"]["Enums"]["app_role"]
           token_hash: string
+          username?: string
         }
         Update: {
           accepted_at?: string | null
           created_at?: string
+          display_name?: string
           email?: string
           expires_at?: string
           id?: string
           invited_by?: string | null
+          permissions?: Json
           role?: Database["public"]["Enums"]["app_role"]
           token_hash?: string
+          username?: string
         }
         Relationships: []
       }
