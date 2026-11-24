@@ -1,41 +1,5 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1794797419150,
-      "tag": "0000_tighten_public_complaint_submissions",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1794968955455,
-      "tag": "0001_expand_coach_profiles",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1795059734908,
-      "tag": "0002_secure_owner_first_access",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1795059840192,
-      "tag": "0003_configure_owner_first_invite",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1795180130390,
-      "tag": "0004_add_secure_invitation_fields_and_tighten_grants",
-      "breakpoints": true
-    }
-  ]
+  "entries": []
 }
