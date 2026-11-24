@@ -11,6 +11,6 @@
 - [ ] Review both uploaded website briefs and align the remaining work to their requested scope.
 - [ ] Pending prior request: KINU_ADMIN_USERNAME, KINU_ADMIN_PASSWORD, and SESSION_SECRET were not changed because the secure form was declined; never place secret values in chat or source files.
 - [ ] Current request: add coach experience and editable contact details, populate only owner-provided coach identities, and build secure role-specific admin/owner panels with authenticator verification and one-time email setup for arnavgarhwal@gmail.com; do not use passwords shared in chat.
-- [ ] New request: diagnose and fix the latest preview build failure before continuing other work.
-- [ ] New request: update KINU_ADMIN_USERNAME, KINU_ADMIN_PASSWORD and SESSION_SECRET through the secure form (values never in chat).
+- [x] New request: diagnose and fix the latest preview build failure before continuing other work.
+- [ ] Update KINU_ADMIN_USERNAME, KINU_ADMIN_PASSWORD, SESSION_SECRET — blocked: secure form declined again; user can set them in Project Settings → Secrets.
 - [x] Owner approved arnavgarhwal@gmail.com as the one-time private owner setup invitation destination.

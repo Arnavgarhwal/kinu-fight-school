@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { AdminTeamPanel } from "@/components/admin/AdminTeamPanel";
 import { listOwnerAuditLog, type TeamRole } from "@/lib/admin-auth.functions";
 
-type AuditRows = Awaited<ReturnType<ReturnType<typeof listOwnerAuditLog>>>;
+type AuditRows = Awaited<ReturnType<typeof listOwnerAuditLog>>;
 
 export function OwnerPanel() {
   const loadHistory = useServerFn(listOwnerAuditLog);

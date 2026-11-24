@@ -9,7 +9,7 @@ const permissionNames: Record<(typeof STAFF_PERMISSIONS)[number], string> = {
   view_inquiries: "View inquiries", update_inquiries: "Update inquiry status", view_waivers: "View waivers",
   view_complaints: "View complaints", export_csv: "Export records", delete_inquiries: "Delete inquiries",
 };
-type TeamData = Awaited<ReturnType<ReturnType<typeof listTeamMembers>>>;
+type TeamData = Awaited<ReturnType<typeof listTeamMembers>>;
 
 export function AdminTeamPanel({ role, onChanged }: { role: TeamRole; onChanged?: () => void }) {
   const load = useServerFn(listTeamMembers);
