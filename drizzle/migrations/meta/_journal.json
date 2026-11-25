@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795575256131,
+      "tag": "0000_secure_single_use_owner_setup",
+      "breakpoints": true
+    }
+  ]
 }

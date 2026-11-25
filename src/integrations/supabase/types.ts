@@ -494,23 +494,32 @@ export type Database = {
       }
       owner_setup: {
         Row: {
+          completed_at: string | null
           invitation_sent: boolean
           owner_email: string | null
+          owner_user_id: string | null
           owner_username: string | null
+          setup_token_hash: string | null
           singleton: boolean
           updated_at: string
         }
         Insert: {
+          completed_at?: string | null
           invitation_sent?: boolean
           owner_email?: string | null
+          owner_user_id?: string | null
           owner_username?: string | null
+          setup_token_hash?: string | null
           singleton?: boolean
           updated_at?: string
         }
         Update: {
+          completed_at?: string | null
           invitation_sent?: boolean
           owner_email?: string | null
+          owner_user_id?: string | null
           owner_username?: string | null
+          setup_token_hash?: string | null
           singleton?: boolean
           updated_at?: string
         }
@@ -713,6 +722,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      complete_initial_owner_setup: {
+        Args: { _email: string; _token_hash: string; _user_id: string }
+        Returns: boolean
+      }
       has_permission: {
         Args: { _permission: string; _user_id: string }
         Returns: boolean

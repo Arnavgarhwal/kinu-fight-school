@@ -4,6 +4,12 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
+import {
+  canCompleteOwnerSetup,
+  canSendOwnerSetupInvitation,
+  isValidOwnerSetupInvitation,
+  type OwnerSetupState,
+} from "@/lib/owner-setup-policy";
 
 export type TeamRole = "super_admin" | "admin" | "staff";
 
@@ -149,76 +155,165 @@ export const authenticateTeamMember = createServerFn({ method: "POST" })
     };
   });
 
-/** Sends at most one password-setup invitation, only to the approved owner address. */
+/** Returns only the state needed to show the one-time setup action; never exposes the destination. */
+export const getInitialOwnerInvitationStatus = createServerFn({ method: "GET" }).handler(async () => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: setup, error: setupError } = await supabaseAdmin.from("owner_setup")
+    .select("owner_email, owner_username, invitation_sent, setup_token_hash, completed_at")
+    .eq("singleton", true)
+    .maybeSingle();
+  if (setupError) throw new Error("Owner setup status is unavailable.");
+  if (!setup) return { status: "unavailable" as const };
+
+  const { count, error: roleError } = await supabaseAdmin.from("user_roles")
+    .select("id", { count: "exact", head: true })
+    .eq("role", "super_admin");
+  if (roleError) throw new Error("Owner setup status is unavailable.");
+
+  const state: OwnerSetupState = {
+    ownerEmail: setup.owner_email,
+    ownerUsername: setup.owner_username,
+    invitationSent: setup.invitation_sent,
+    setupTokenHash: setup.setup_token_hash,
+    completedAt: setup.completed_at,
+    hasSuperAdmin: (count ?? 0) > 0,
+  };
+  if (setup.completed_at) return { status: "completed" as const };
+  if (setup.invitation_sent) return { status: "sent" as const };
+  return { status: canSendOwnerSetupInvitation(state) ? "available" as const : "unavailable" as const };
+});
+
+/** Sends one invite only to the approved owner and stores only a hash of its one-time setup token. */
 export const sendInitialOwnerInvitation = createServerFn({ method: "POST" }).handler(async () => {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: ownerSetup } = await supabaseAdmin
-    .from("owner_setup")
-    .select("owner_email, owner_username, invitation_sent")
+  const { data: setup, error: setupError } = await supabaseAdmin.from("owner_setup")
+    .select("owner_email, owner_username, invitation_sent, setup_token_hash, completed_at")
     .eq("singleton", true)
     .maybeSingle();
-  if (!ownerSetup?.owner_email || !ownerSetup.owner_username || ownerSetup.invitation_sent) {
-    return { sent: false as const };
-  }
+  if (setupError || !setup?.owner_email || !setup.owner_username) return { sent: false as const };
 
-  const { count } = await supabaseAdmin.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "super_admin");
-  if ((count ?? 0) > 0) return { sent: false as const };
+  const { count, error: roleError } = await supabaseAdmin.from("user_roles")
+    .select("id", { count: "exact", head: true })
+    .eq("role", "super_admin");
+  if (roleError) throw new Error("Owner setup invitation could not be prepared.");
 
-  const { data: claimed } = await supabaseAdmin.from("owner_setup")
-    .update({ invitation_sent: true, updated_at: new Date().toISOString() })
+  const state: OwnerSetupState = {
+    ownerEmail: setup.owner_email,
+    ownerUsername: setup.owner_username,
+    invitationSent: setup.invitation_sent,
+    setupTokenHash: setup.setup_token_hash,
+    completedAt: setup.completed_at,
+    hasSuperAdmin: (count ?? 0) > 0,
+  };
+  if (!canSendOwnerSetupInvitation(state)) return { sent: false as const };
+
+  const rawToken = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+  const tokenHash = await sha256(rawToken);
+  const { data: claimed, error: claimError } = await supabaseAdmin.from("owner_setup")
+    .update({ invitation_sent: true, setup_token_hash: tokenHash, updated_at: new Date().toISOString() })
     .eq("singleton", true)
     .eq("invitation_sent", false)
+    .is("completed_at", null)
     .select("owner_email")
     .maybeSingle();
-  if (!claimed?.owner_email) return { sent: false as const };
+  if (claimError || !claimed?.owner_email) return { sent: false as const };
 
   const request = getRequest();
-  const origin = request?.headers.get("origin") ?? new URL(request?.url ?? "https://keeayo-academy.lovable.app").origin;
+  if (!request) throw new Error("Owner setup invitation could not be prepared.");
+  const requestUrl = new URL(request.url);
+  const origin = requestUrl.hostname === "localhost" || requestUrl.hostname === "127.0.0.1"
+    ? "https://id-preview--01c0827d-90a9-4cd8-acbc-36b6a2ec7f24.lovable.app"
+    : requestUrl.origin;
   const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(claimed.owner_email, {
-    redirectTo: `${origin}/admin/accept-invite`,
+    redirectTo: `${origin}/admin/accept-invite?setup=${encodeURIComponent(rawToken)}`,
   });
   if (error) {
     await supabaseAdmin.from("owner_setup")
-      .update({ invitation_sent: false, updated_at: new Date().toISOString() })
-      .eq("singleton", true);
+      .update({ invitation_sent: false, setup_token_hash: null, updated_at: new Date().toISOString() })
+      .eq("singleton", true)
+      .eq("setup_token_hash", tokenHash);
     console.error("Owner setup invitation could not be sent.", error);
     return { sent: false as const };
   }
   return { sent: true as const };
 });
 
-/** Converts only the approved, authenticated invitation into the first owner role. */
-export const completeInitialOwnerInvitation = createServerFn({ method: "POST" })
+/** Confirms the signed-in invitation holder is the approved owner and the email link is still valid. */
+export const getOwnerSetupStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const email = typeof context.claims.email === "string" ? context.claims.email.toLowerCase() : "";
+  .inputValidator((input: unknown) => z.object({ token: z.string().trim().min(64).max(100) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const email = typeof context.claims.email === "string" ? context.claims.email : "";
+    const tokenHash = await sha256(data.token);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: setup } = await supabaseAdmin.from("owner_setup")
-      .select("owner_email, owner_username, invitation_sent")
+    const { data: setup, error: setupError } = await supabaseAdmin.from("owner_setup")
+      .select("owner_email, owner_username, invitation_sent, setup_token_hash, completed_at")
       .eq("singleton", true)
       .maybeSingle();
-    if (!setup?.invitation_sent || !setup.owner_email || !setup.owner_username || email !== setup.owner_email.toLowerCase()) {
-      throw new Error("This setup invitation is not valid.");
+    if (setupError || !setup?.ownerUsername) {
+      // Continue below with a uniform invalid-invitation response.
+    }
+    if (setupError || !setup || !setup.owner_username) throw new Error("This setup invitation is invalid or has already been used.");
+    const { count, error: roleError } = await supabaseAdmin.from("user_roles")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "super_admin");
+    if (roleError) throw new Error("This setup invitation is invalid or has already been used.");
+    const state: OwnerSetupState = {
+      ownerEmail: setup.owner_email,
+      ownerUsername: setup.owner_username,
+      invitationSent: setup.invitation_sent,
+      setupTokenHash: setup.setup_token_hash,
+      completedAt: setup.completed_at,
+      hasSuperAdmin: (count ?? 0) > 0,
+    };
+    if (!isValidOwnerSetupInvitation(state, email, tokenHash)) {
+      throw new Error("This setup invitation is invalid or has already been used.");
+    }
+    return { username: setup.owner_username };
+  });
+
+/** Creates owner access only after the invitation, owner email, and verified authenticator all match. */
+export const completeInitialOwnerInvitation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ token: z.string().trim().min(64).max(100) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const email = typeof context.claims.email === "string" ? context.claims.email : "";
+    const tokenHash = await sha256(data.token);
+    const [{ data: mfaVerified, error: verificationError }, { data: mfaEnrolled, error: enrollmentError }] = await Promise.all([
+      context.supabase.rpc("mfa_verified"),
+      context.supabase.rpc("mfa_enrolled", { _user_id: context.userId }),
+    ]);
+    if (verificationError || enrollmentError || !mfaVerified || !mfaEnrolled) {
+      throw new Error("Verify Google Authenticator before enabling owner access.");
     }
 
-    const { data: existing } = await supabaseAdmin.from("user_roles")
-      .select("id")
-      .eq("role", "super_admin")
-      .limit(1);
-    if (existing?.length) throw new Error("This setup invitation has already been used.");
-
-    const { error: roleError } = await supabaseAdmin.from("user_roles").insert({ user_id: context.userId, role: "super_admin" });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: setup, error: setupError } = await supabaseAdmin.from("owner_setup")
+      .select("owner_email, owner_username, invitation_sent, setup_token_hash, completed_at")
+      .eq("singleton", true)
+      .maybeSingle();
+    if (setupError || !setup?.owner_username) throw new Error("This setup invitation is invalid or has already been used.");
+    const { count, error: roleError } = await supabaseAdmin.from("user_roles")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "super_admin");
     if (roleError) throw new Error("Owner access couldn't be completed.");
-    const { error: profileError } = await supabaseAdmin.from("profiles").upsert({
-      user_id: context.userId,
-      display_name: "Arnav Garhwal",
-      username: setup.owner_username,
-      contact_email: setup.owner_email,
-      is_disabled: false,
-      must_set_password: true,
-      created_by: context.userId,
+    const state: OwnerSetupState = {
+      ownerEmail: setup.owner_email,
+      ownerUsername: setup.owner_username,
+      invitationSent: setup.invitation_sent,
+      setupTokenHash: setup.setup_token_hash,
+      completedAt: setup.completed_at,
+      hasSuperAdmin: (count ?? 0) > 0,
+    };
+    if (!canCompleteOwnerSetup(state, email, tokenHash, true)) {
+      throw new Error("This setup invitation is invalid or has already been used.");
+    }
+    const { data: completed, error: completionError } = await supabaseAdmin.rpc("complete_initial_owner_setup", {
+      _user_id: context.userId,
+      _email: email,
+      _token_hash: tokenHash,
     });
-    if (profileError) throw new Error("Owner profile couldn't be completed.");
+    if (completionError || !completed) throw new Error("Owner access couldn't be completed.");
     return { ok: true as const };
   });
 
