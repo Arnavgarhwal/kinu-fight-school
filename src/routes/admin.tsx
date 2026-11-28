@@ -5,7 +5,14 @@ import { ArrowLeft, LogOut, MessageCircle, RefreshCw, Search, ShieldCheck, Trash
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { authenticateTeamMember, getAdminIdentity, noteMfaFailure, type AdminIdentity } from "@/lib/admin-auth.functions";
+import {
+  authenticateTeamMember,
+  getAdminIdentity,
+  getInitialOwnerInvitationStatus,
+  noteMfaFailure,
+  sendInitialOwnerInvitation,
+  type AdminIdentity,
+} from "@/lib/admin-auth.functions";
 import { CoachesManager } from "@/components/admin/CoachesManager";
 import { OwnerPanel } from "@/components/admin/OwnerPanel";
 import { AdminTeamPanel } from "@/components/admin/AdminTeamPanel";
@@ -84,11 +91,53 @@ function AdminPage() {
       <label className="grid gap-2 text-xs font-semibold text-muted-foreground">Password<input required name="password" type="password" autoComplete="current-password" className={inputClass} /></label>
       <Button type="submit" disabled={busy} className="h-12 w-full rounded-sm bg-kinu-red text-xs font-bold uppercase tracking-[0.1em] text-primary-foreground hover:bg-kinu-red/90">{busy ? "Signing in…" : "Sign in securely"}</Button>
     </form>
+    <InitialOwnerSetupInvitation />
   </Shell>;
 
   if (identity.requiresMfa && !identity.mfaVerified) return <TwoStep identity={identity} onDone={refreshIdentity} onCancel={signOut} />;
 
   return <Workspace identity={identity} onSignOut={signOut} />;
+}
+
+function InitialOwnerSetupInvitation() {
+  const loadStatus = useServerFn(getInitialOwnerInvitationStatus);
+  const sendInvitation = useServerFn(sendInitialOwnerInvitation);
+  const [status, setStatus] = useState<"loading" | "available" | "sent" | "completed" | "unavailable">("loading");
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    void loadStatus().then((result) => setStatus(result.status)).catch(() => setStatus("unavailable"));
+  }, [loadStatus]);
+
+  async function send() {
+    setSending(true);
+    try {
+      const result = await sendInvitation();
+      if (!result.sent) {
+        setStatus("unavailable");
+        toast.error("The owner setup email couldn't be sent.");
+        return;
+      }
+      setStatus("sent");
+      toast.success("The one-time owner setup email was sent.");
+    } catch {
+      toast.error("The owner setup email couldn't be sent.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (status === "loading" || status === "unavailable" || status === "completed") return null;
+
+  return <div className="mt-8 border-t border-border pt-6">
+    <p className="text-xs font-bold uppercase tracking-[0.14em] text-kinu-gold">First owner setup</p>
+    {status === "available" ? <>
+      <p className="mt-2 text-sm text-muted-foreground">Send the approved owner a single-use link to create a password and enroll Google Authenticator.</p>
+      <Button type="button" variant="outline" disabled={sending} onClick={() => void send()} className="mt-4 h-11 w-full rounded-sm text-xs font-bold uppercase tracking-[0.1em]">
+        {sending ? "Sending…" : "Email one-time setup link"}
+      </Button>
+    </> : <p className="mt-2 text-sm text-muted-foreground">The one-time setup email has been sent. Check the approved owner inbox.</p>}
+  </div>;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {

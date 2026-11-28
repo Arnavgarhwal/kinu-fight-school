@@ -1,5 +1,4 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -41,6 +40,13 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const LOCK_WINDOW_MINUTES = 15;
 const MAX_FAILURES = 5;
+const DEFAULT_APP_ORIGIN = "https://id-preview--01c0827d-90a9-4cd8-acbc-36b6a2ec7f24.lovable.app";
+
+function requestOrigin(request: Request | undefined): string {
+  if (!request) return DEFAULT_APP_ORIGIN;
+  const url = new URL(request.url);
+  return url.hostname === "localhost" || url.hostname === "127.0.0.1" ? DEFAULT_APP_ORIGIN : url.origin;
+}
 
 function serverClient(token?: string) {
   const url = process.env["SUPABASE_URL"];
@@ -58,13 +64,6 @@ function serverClient(token?: string) {
     },
     auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
   });
-}
-
-function bearerToken(): string | null {
-  const header = getRequest()?.headers.get("authorization") ?? null;
-  if (!header?.startsWith("Bearer ")) return null;
-  const token = header.slice(7).trim();
-  return token.includes(".") && token.split(".").length === 3 ? token : null;
 }
 
 async function sha256(value: string) {
@@ -139,9 +138,10 @@ export const authenticateTeamMember = createServerFn({ method: "POST" })
       return { ok: false as const };
     }
 
-    const identity = await buildIdentity(signedIn.user.id, signedIn.session.access_token);
+    const userClient = serverClient(signedIn.session.access_token);
+    const identity = await buildIdentity(userClient, signedIn.user.id);
     if (!identity.authenticated) {
-      await serverClient(signedIn.session.access_token).auth.signOut();
+      await userClient.auth.signOut();
       await noteFailure(supabaseAdmin, lockKey);
       return { ok: false as const };
     }
@@ -218,12 +218,8 @@ export const sendInitialOwnerInvitation = createServerFn({ method: "POST" }).han
     .maybeSingle();
   if (claimError || !claimed?.owner_email) return { sent: false as const };
 
-  const request = getRequest();
-  if (!request) throw new Error("Owner setup invitation could not be prepared.");
-  const requestUrl = new URL(request.url);
-  const origin = requestUrl.hostname === "localhost" || requestUrl.hostname === "127.0.0.1"
-    ? "https://id-preview--01c0827d-90a9-4cd8-acbc-36b6a2ec7f24.lovable.app"
-    : requestUrl.origin;
+  const { getRequest } = await import("@tanstack/react-start/server");
+  const origin = requestOrigin(getRequest());
   const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(claimed.owner_email, {
     redirectTo: `${origin}/admin/accept-invite?setup=${encodeURIComponent(rawToken)}`,
   });
@@ -250,9 +246,6 @@ export const getOwnerSetupStatus = createServerFn({ method: "POST" })
       .select("owner_email, owner_username, invitation_sent, setup_token_hash, completed_at")
       .eq("singleton", true)
       .maybeSingle();
-    if (setupError || !setup?.ownerUsername) {
-      // Continue below with a uniform invalid-invitation response.
-    }
     if (setupError || !setup || !setup.owner_username) throw new Error("This setup invitation is invalid or has already been used.");
     const { count, error: roleError } = await supabaseAdmin.from("user_roles")
       .select("id", { count: "exact", head: true })
@@ -343,8 +336,7 @@ export const noteMfaFailure = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-async function buildIdentity(userId: string, token: string): Promise<AdminIdentity | AnonymousIdentity> {
-  const client = serverClient(token);
+async function buildIdentity(client: any, userId: string): Promise<AdminIdentity | AnonymousIdentity> {
   const { data: profile, error: profileError } = await client
     .from("profiles")
     .select("display_name, username, contact_email, is_disabled, must_set_password")
@@ -394,15 +386,9 @@ async function buildIdentity(userId: string, token: string): Promise<AdminIdenti
  * Who is looking at the admin area right now. Safe to call with no session at all: it answers
  * "nobody" instead of throwing, so the login page can use it to skip straight to a panel.
  */
-export const getAdminIdentity = createServerFn({ method: "GET" }).handler(async (): Promise<AdminIdentity | AnonymousIdentity> => {
-  const token = bearerToken();
-  if (!token) return { authenticated: false };
-  const client = serverClient(token);
-  const { data, error } = await client.auth.getClaims(token);
-  const userId = data?.claims?.sub;
-  if (error || !userId) return { authenticated: false };
-  return buildIdentity(userId, token);
-});
+export const getAdminIdentity = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AdminIdentity | AnonymousIdentity> => buildIdentity(context.supabase, context.userId));
 
 /** Throws unless the caller is a team member holding the permission. */
 export async function requireTeam(
@@ -410,9 +396,7 @@ export async function requireTeam(
   userId: string,
   permission?: StaffPermission,
 ) {
-  const token = bearerToken();
-  if (!token) throw new Error("Please sign in.");
-  const identity = await buildIdentity(userId, token);
+  const identity = await buildIdentity(supabase, userId);
   if (!identity.authenticated) throw new Error("Please sign in.");
   if (identity.requiresMfa && !identity.mfaVerified) throw new Error("Please complete two-step verification.");
   if (permission) {
@@ -488,7 +472,8 @@ export const inviteTeamMember = createServerFn({ method: "POST" })
     }).select("id").single();
     if (inviteRowError || !invitation) throw new Error("This invitation couldn't be prepared.");
 
-    const origin = getRequest()?.headers.get("origin") ?? "https://keeayo-academy.lovable.app";
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const origin = requestOrigin(getRequest());
     const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(data.email.toLowerCase(), {
       redirectTo: `${origin}/admin/accept-invite?invite=${encodeURIComponent(rawToken)}`,
       data: { display_name: data.displayName, username: data.username },
