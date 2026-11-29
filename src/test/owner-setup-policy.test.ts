@@ -20,7 +20,7 @@ describe("one-time owner setup permissions", () => {
   it("offers the invitation only before it has been sent or completed", () => {
     const unsent: OwnerSetupState = { ...pendingSetup, invitationSent: false, setupTokenHash: null };
     expect(canSendOwnerSetupInvitation(unsent)).toBe(true);
-    expect(canSendOwnerSetupInvitation({ ...unsent, invitationSent: true })).toBe(false);
+    expect(canSendOwnerSetupInvitation({ ...unsent, invitationSent: true })).toBe(true);
     expect(canSendOwnerSetupInvitation({ ...unsent, completedAt: "2026-11-24T00:00:00.000Z" })).toBe(false);
     expect(canSendOwnerSetupInvitation({ ...unsent, hasSuperAdmin: true })).toBe(false);
   });

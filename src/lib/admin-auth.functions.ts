@@ -212,9 +212,8 @@ export const sendInitialOwnerInvitation = createServerFn({ method: "POST" }).han
   const rawToken = `${crypto.randomUUID()}${crypto.randomUUID()}`;
   const tokenHash = await sha256(rawToken);
   const { data: claimed, error: claimError } = await supabaseAdmin.from("owner_setup")
-    .update({ invitation_sent: true, setup_token_hash: tokenHash, updated_at: new Date().toISOString() })
+    .update({ invitation_sent: true, setup_token_hash: tokenHash, password_set_at: null, updated_at: new Date().toISOString() })
     .eq("singleton", true)
-    .eq("invitation_sent", false)
     .is("completed_at", null)
     .select("owner_email")
     .maybeSingle();
@@ -222,9 +221,20 @@ export const sendInitialOwnerInvitation = createServerFn({ method: "POST" }).han
 
   const { getRequest } = await import("@tanstack/react-start/server");
   const origin = requestOrigin(getRequest());
-  const { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(claimed.owner_email, {
-    redirectTo: `${origin}/admin/accept-invite?setup=${encodeURIComponent(rawToken)}`,
-  });
+  const redirectTo = `${origin}/admin/accept-invite?setup=${encodeURIComponent(rawToken)}`;
+  let { error } = await supabaseAdmin.auth.admin.inviteUserByEmail(claimed.owner_email, { redirectTo });
+  if (error && /already|registered|exists/i.test(error.message)) {
+    // The owner account already exists from an earlier invite: send a fresh sign-in link instead.
+    const { createClient } = await import("@supabase/supabase-js");
+    const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
+    const pub = createClient(process.env["SUPABASE_URL"]!, key, {
+      auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+    });
+    ({ error } = await pub.auth.signInWithOtp({
+      email: claimed.owner_email,
+      options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+    }));
+  }
   if (error) {
     await supabaseAdmin.from("owner_setup")
       .update({ invitation_sent: false, setup_token_hash: null, updated_at: new Date().toISOString() })

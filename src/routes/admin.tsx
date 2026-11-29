@@ -131,12 +131,13 @@ function InitialOwnerSetupInvitation() {
 
   return <div className="mt-8 border-t border-border pt-6">
     <p className="text-xs font-bold uppercase tracking-[0.14em] text-kinu-gold">First owner setup</p>
-    {status === "available" ? <>
+    {status === "available" || status === "sent" ? <>
+      {status === "sent" && <p className="mt-2 text-sm text-muted-foreground">A setup email was already sent. If the link expired, send a new one; the old link stops working.</p>}
       <p className="mt-2 text-sm text-muted-foreground">Send the approved owner a single-use link to create a password and enroll Google Authenticator.</p>
       <Button type="button" variant="outline" disabled={sending} onClick={() => void send()} className="mt-4 h-11 w-full rounded-sm text-xs font-bold uppercase tracking-[0.1em]">
-        {sending ? "Sending…" : "Email one-time setup link"}
+        {sending ? "Sending…" : status === "sent" ? "Send a new setup link" : "Email one-time setup link"}
       </Button>
-    </> : <p className="mt-2 text-sm text-muted-foreground">The one-time setup email has been sent. Check the approved owner inbox.</p>}
+    </> : null}
   </div>;
 }
 

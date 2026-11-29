@@ -12,7 +12,6 @@ export function canSendOwnerSetupInvitation(state: OwnerSetupState): boolean {
   return Boolean(
     state.ownerEmail?.trim()
       && state.ownerUsername?.trim()
-      && !state.invitationSent
       && !state.completedAt
       && !state.hasSuperAdmin,
   );
