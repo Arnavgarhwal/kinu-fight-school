@@ -3,6 +3,7 @@ export interface OwnerSetupState {
   ownerUsername: string | null;
   invitationSent: boolean;
   setupTokenHash: string | null;
+  passwordSetAt: string | null;
   completedAt: string | null;
   hasSuperAdmin: boolean;
 }
@@ -40,5 +41,5 @@ export function canCompleteOwnerSetup(
   tokenHash: string,
   mfaVerified: boolean,
 ): boolean {
-  return isValidOwnerSetupInvitation(state, authenticatedEmail, tokenHash) && mfaVerified;
+  return isValidOwnerSetupInvitation(state, authenticatedEmail, tokenHash) && Boolean(state.passwordSetAt) && mfaVerified;
 }

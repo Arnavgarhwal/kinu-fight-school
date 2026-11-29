@@ -499,6 +499,7 @@ export type Database = {
           owner_email: string | null
           owner_user_id: string | null
           owner_username: string | null
+          password_set_at: string | null
           setup_token_hash: string | null
           singleton: boolean
           updated_at: string
@@ -509,6 +510,7 @@ export type Database = {
           owner_email?: string | null
           owner_user_id?: string | null
           owner_username?: string | null
+          password_set_at?: string | null
           setup_token_hash?: string | null
           singleton?: boolean
           updated_at?: string
@@ -519,6 +521,7 @@ export type Database = {
           owner_email?: string | null
           owner_user_id?: string | null
           owner_username?: string | null
+          password_set_at?: string | null
           setup_token_hash?: string | null
           singleton?: boolean
           updated_at?: string
@@ -739,6 +742,10 @@ export type Database = {
       }
       is_public_dojo: { Args: { _dojo_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      mark_owner_password_setup: {
+        Args: { _email: string; _token_hash: string; _user_id: string }
+        Returns: boolean
+      }
       mfa_enrolled: { Args: { _user_id: string }; Returns: boolean }
       mfa_verified: { Args: never; Returns: boolean }
     }

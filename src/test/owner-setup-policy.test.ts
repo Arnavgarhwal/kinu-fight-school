@@ -11,6 +11,7 @@ const pendingSetup: OwnerSetupState = {
   ownerUsername: "superadmin12345",
   invitationSent: true,
   setupTokenHash: "one-use-token-hash",
+  passwordSetAt: null,
   completedAt: null,
   hasSuperAdmin: false,
 };
@@ -33,6 +34,8 @@ describe("one-time owner setup permissions", () => {
 
   it("does not enable the owner role until Google Authenticator is verified", () => {
     expect(canCompleteOwnerSetup(pendingSetup, "arnavgarhwal@gmail.com", "one-use-token-hash", false)).toBe(false);
-    expect(canCompleteOwnerSetup(pendingSetup, "arnavgarhwal@gmail.com", "one-use-token-hash", true)).toBe(true);
+    const passwordReady = { ...pendingSetup, passwordSetAt: "2026-11-24T00:00:00.000Z" };
+    expect(canCompleteOwnerSetup(passwordReady, "arnavgarhwal@gmail.com", "one-use-token-hash", false)).toBe(false);
+    expect(canCompleteOwnerSetup(passwordReady, "arnavgarhwal@gmail.com", "one-use-token-hash", true)).toBe(true);
   });
 });

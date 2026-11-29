@@ -4,7 +4,11 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { completeInitialOwnerInvitation, getOwnerSetupStatus } from "@/lib/admin-auth.functions";
+import {
+  completeInitialOwnerInvitation,
+  getOwnerSetupStatus,
+  markOwnerPasswordSetup,
+} from "@/lib/admin-auth.functions";
 
 const inputClass = "h-12 w-full rounded-sm border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const setupStorageKey = "kinu-owner-setup-token";
@@ -27,6 +31,7 @@ export const Route = createFileRoute("/admin/accept-invite")({
 
 function OwnerSetupPage() {
   const validateInvitation = useServerFn(getOwnerSetupStatus);
+  const recordPasswordSetup = useServerFn(markOwnerPasswordSetup);
   const completeSetup = useServerFn(completeInitialOwnerInvitation);
   const [step, setStep] = useState<SetupStep>("checking");
   const [token, setToken] = useState("");
@@ -102,12 +107,20 @@ function OwnerSetupPage() {
       return;
     }
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setBusy(false);
-    if (error) {
+    const { error: passwordError } = await supabase.auth.updateUser({ password });
+    if (passwordError) {
+      setBusy(false);
       toast.error("The password couldn't be saved. Choose a different password and try again.");
       return;
     }
+    try {
+      await recordPasswordSetup({ data: { token } });
+    } catch {
+      setBusy(false);
+      toast.error("The password was saved, but setup couldn't be verified. Submit it again to continue.");
+      return;
+    }
+    setBusy(false);
     setPassword("");
     setPasswordConfirmation("");
     setStep("authenticator");
