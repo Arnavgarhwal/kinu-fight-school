@@ -40,7 +40,7 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const LOCK_WINDOW_MINUTES = 15;
 const MAX_FAILURES = 5;
-const DEFAULT_APP_ORIGIN = "https://id-preview--01c0827d-90a9-4cd8-acbc-36b6a2ec7f24.lovable.app";
+const DEFAULT_APP_ORIGIN = "https://id-preview--ac24b4dd-cb2e-4844-a697-b7633050c427.lovable.app";
 
 function requestOrigin(request: Request | undefined): string {
   if (!request) return DEFAULT_APP_ORIGIN;

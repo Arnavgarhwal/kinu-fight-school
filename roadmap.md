@@ -14,4 +14,5 @@
 - [x] New request: diagnose and fix the latest preview build failure before continuing other work.
 - [ ] Update KINU_ADMIN_USERNAME, KINU_ADMIN_PASSWORD, SESSION_SECRET — blocked: secure form declined again; user can set them in Project Settings → Secrets.
 - [x] Owner approved arnavgarhwal@gmail.com as the one-time private owner setup invitation destination.
-- [ ] Build and validate the one-time owner setup invitation, private password setup, and required Google Authenticator enrollment before sign-in; send the invitation to the approved owner email using the built-in authentication invitation email.
+- [x] Restore the approved owner setup state and send a fresh one-time link using the current preview address.
+- [ ] Owner setup completion: open the newest email, create a private password, and enroll Google Authenticator.
