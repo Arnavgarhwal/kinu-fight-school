@@ -6,36 +6,44 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import {
   completeInitialOwnerInvitation,
+  completeTeamInvitation,
   getOwnerSetupStatus,
+  getTeamInvitationStatus,
   markOwnerPasswordSetup,
 } from "@/lib/admin-auth.functions";
 
 const inputClass = "h-12 w-full rounded-sm border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const setupStorageKey = "kinu-owner-setup-token";
-type SetupStep = "checking" | "invalid" | "password" | "authenticator" | "complete";
+const ownerTokenKey = "kinu-owner-setup-token";
+const teamTokenKey = "kinu-team-setup-token";
+type SetupStep = "checking" | "invalid" | "password" | "authenticator" | "complete" | "team-password" | "team-complete";
+type InvitationMode = "owner" | "team" | null;
 
-export const Route = createFileRoute("/admin/accept-invite")({
+export const Route = createFileRoute("/admin_/accept-invite")({
   head: () => ({
     meta: [
       { title: "Keeayo Academy | Owner Setup" },
-      { name: "description", content: "Private one-time setup for the first Keeayo Academy owner." },
+      { name: "description", content: "Private one-time setup for Keeayo Academy team access." },
       { property: "og:title", content: "Keeayo Academy | Owner Setup" },
-      { property: "og:description", content: "Complete the private one-time Keeayo Academy owner setup." },
+      { property: "og:description", content: "Complete the private one-time Keeayo Academy account setup." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: OwnerSetupPage,
+  component: InvitationSetupPage,
 });
 
-function OwnerSetupPage() {
-  const validateInvitation = useServerFn(getOwnerSetupStatus);
+function InvitationSetupPage() {
+  const validateOwnerInvitation = useServerFn(getOwnerSetupStatus);
+  const validateTeamInvitation = useServerFn(getTeamInvitationStatus);
   const recordPasswordSetup = useServerFn(markOwnerPasswordSetup);
-  const completeSetup = useServerFn(completeInitialOwnerInvitation);
+  const completeOwnerSetup = useServerFn(completeInitialOwnerInvitation);
+  const completeTeamSetup = useServerFn(completeTeamInvitation);
   const [step, setStep] = useState<SetupStep>("checking");
+  const [mode, setMode] = useState<InvitationMode>(null);
   const [token, setToken] = useState("");
   const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [factorId, setFactorId] = useState<string | null>(null);
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [authenticatorError, setAuthenticatorError] = useState(false);
@@ -45,26 +53,65 @@ function OwnerSetupPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const url = new URL(window.location.href);
-    const tokenFromLink = url.searchParams.get("setup");
-    const savedToken = tokenFromLink ?? window.sessionStorage.getItem(setupStorageKey) ?? "";
-    if (tokenFromLink) {
-      window.sessionStorage.setItem(setupStorageKey, tokenFromLink);
-      url.searchParams.delete("setup");
-      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-    }
-    if (!savedToken) {
+    const ownerTokenFromLink = url.searchParams.get("setup");
+    const teamTokenFromLink = url.searchParams.get("invite");
+    const ownerToken = ownerTokenFromLink ?? window.sessionStorage.getItem(ownerTokenKey);
+    const teamToken = teamTokenFromLink ?? window.sessionStorage.getItem(teamTokenKey);
+
+    if ((ownerToken && teamToken) || (ownerTokenFromLink && teamTokenFromLink)) {
       setStep("invalid");
-      return;
+      return () => { active = false; };
     }
-    setToken(savedToken);
-    void validateInvitation({ data: { token: savedToken } })
-      .then((result) => {
+
+    const invitationMode: InvitationMode = ownerToken ? "owner" : teamToken ? "team" : null;
+    const invitationToken = ownerToken ?? teamToken ?? "";
+    if (!invitationMode || !invitationToken) {
+      setStep("invalid");
+      return () => { active = false; };
+    }
+
+    setMode(invitationMode);
+    setToken(invitationToken);
+    if (ownerTokenFromLink) window.sessionStorage.setItem(ownerTokenKey, ownerTokenFromLink);
+    if (teamTokenFromLink) window.sessionStorage.setItem(teamTokenKey, teamTokenFromLink);
+
+    void (async () => {
+      try {
+        // Wait for Supabase to finish reading the sign-in session from the email link before
+        // invoking protected setup checks or removing any callback information from the URL.
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        const cleanUrl = new URL(window.location.href);
+        if (ownerTokenFromLink) cleanUrl.searchParams.delete("setup");
+        if (teamTokenFromLink) cleanUrl.searchParams.delete("invite");
+        window.history.replaceState(window.history.state, "", `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`);
+        if (!active) return;
+        if (sessionError || !sessionData.session) {
+          setStep("invalid");
+          return;
+        }
+
+        if (invitationMode === "owner") {
+          const result = await validateOwnerInvitation({ data: { token: invitationToken } });
+          if (!active) return;
+          setUsername(result.username);
+          setStep("password");
+          return;
+        }
+
+        const result = await validateTeamInvitation({ data: { token: invitationToken } });
+        if (!active) return;
         setUsername(result.username);
-        setStep("password");
-      })
-      .catch(() => setStep("invalid"));
-  }, [validateInvitation]);
+        setDisplayName(result.displayName);
+        setStep("team-password");
+      } catch {
+        if (active) setStep("invalid");
+      }
+    })();
+
+    return () => { active = false; };
+  }, [validateOwnerInvitation, validateTeamInvitation]);
 
   useEffect(() => {
     if (step !== "authenticator") return;
@@ -107,23 +154,32 @@ function OwnerSetupPage() {
       return;
     }
     setBusy(true);
-    const { error: passwordError } = await supabase.auth.updateUser({ password });
-    if (passwordError) {
-      setBusy(false);
-      toast.error("The password couldn't be saved. Choose a different password and try again.");
-      return;
-    }
     try {
+      if (mode === "team") {
+        await completeTeamSetup({ data: { token, password } });
+        window.sessionStorage.removeItem(teamTokenKey);
+        setPassword("");
+        setPasswordConfirmation("");
+        setStep("team-complete");
+        return;
+      }
+
+      const { error: passwordError } = await supabase.auth.updateUser({ password });
+      if (passwordError) {
+        toast.error("The password couldn't be saved. Choose a different password and try again.");
+        return;
+      }
       await recordPasswordSetup({ data: { token } });
+      setPassword("");
+      setPasswordConfirmation("");
+      setStep("authenticator");
     } catch {
+      toast.error(mode === "team"
+        ? "The team account couldn't be completed. Check the invitation and try again."
+        : "The password was saved, but setup couldn't be verified. Submit it again to continue.");
+    } finally {
       setBusy(false);
-      toast.error("The password was saved, but setup couldn't be verified. Submit it again to continue.");
-      return;
     }
-    setBusy(false);
-    setPassword("");
-    setPasswordConfirmation("");
-    setStep("authenticator");
   }
 
   async function verifyAuthenticator(event: FormEvent<HTMLFormElement>) {
@@ -137,8 +193,8 @@ function OwnerSetupPage() {
       return;
     }
     try {
-      await completeSetup({ data: { token } });
-      window.sessionStorage.removeItem(setupStorageKey);
+      await completeOwnerSetup({ data: { token } });
+      window.sessionStorage.removeItem(ownerTokenKey);
       setStep("complete");
     } catch {
       toast.error("Owner access couldn't be enabled. Check the invitation and try again.");
@@ -147,19 +203,22 @@ function OwnerSetupPage() {
     }
   }
 
+  const isPasswordStep = step === "password" || step === "team-password";
+  const completed = step === "complete" || step === "team-complete";
+
   return <SetupShell>
     <a href="/" className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground transition hover:text-foreground">Keeayo Academy</a>
-    <p className="mt-10 text-xs font-bold uppercase tracking-[0.14em] text-kinu-gold">Private owner setup</p>
-    <h1 className="kinu-display mt-3 text-5xl">{step === "complete" ? "You're set." : "Set up owner access."}</h1>
+    <p className="mt-10 text-xs font-bold uppercase tracking-[0.14em] text-kinu-gold">{mode === "team" ? "Team account setup" : "Private owner setup"}</p>
+    <h1 className="kinu-display mt-3 text-5xl">{completed ? "You're set." : mode === "team" ? "Set up your account." : "Set up owner access."}</h1>
 
     {step === "checking" && <p className="mt-5 text-sm text-muted-foreground">Checking your one-time invitation…</p>}
-    {step === "invalid" && <div className="mt-5 space-y-5"><p className="text-sm leading-6 text-muted-foreground">This invitation is invalid, expired, or has already been used.</p><Button asChild className="h-11 w-full rounded-sm"><a href="/admin">Return to admin sign in</a></Button></div>}
-    {step === "password" && <>
-      <p className="mt-3 text-sm text-muted-foreground">Choose a private password for <span className="font-semibold text-foreground">{username}</span>. It is sent directly to the sign-in service.</p>
+    {step === "invalid" && <div className="mt-5 space-y-5"><p className="text-sm leading-6 text-muted-foreground">This invitation could not be verified. It may have expired, already been used, or opened without a valid email sign-in.</p><Button asChild className="h-11 w-full rounded-sm"><a href="/admin">Return to admin sign in</a></Button></div>}
+    {isPasswordStep && <>
+      <p className="mt-3 text-sm text-muted-foreground">{step === "team-password" ? `Create a private password for ${displayName || username}.` : `Choose a private password for ${username}.`} Use at least 12 characters.</p>
       <form onSubmit={(event) => void savePassword(event)} className="mt-7 space-y-5">
         <label className="grid gap-2 text-xs font-semibold text-muted-foreground">New password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} /></label>
         <label className="grid gap-2 text-xs font-semibold text-muted-foreground">Confirm password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} className={inputClass} /></label>
-        <Button type="submit" disabled={busy} className="h-12 w-full rounded-sm bg-kinu-red text-xs font-bold uppercase tracking-[0.1em] text-primary-foreground hover:bg-kinu-red/90">{busy ? "Saving…" : "Save password"}</Button>
+        <Button type="submit" disabled={busy} className="h-12 w-full rounded-sm bg-kinu-red text-xs font-bold uppercase tracking-[0.1em] text-primary-foreground hover:bg-kinu-red/90">{busy ? "Saving…" : step === "team-password" ? "Create password" : "Save password"}</Button>
       </form>
     </>}
     {step === "authenticator" && <>
@@ -171,6 +230,7 @@ function OwnerSetupPage() {
         <Button type="submit" disabled={busy || !factorId || authenticatorError} className="h-12 w-full rounded-sm bg-kinu-red text-xs font-bold uppercase tracking-[0.1em] text-primary-foreground hover:bg-kinu-red/90">{busy ? "Verifying…" : "Verify and enable owner access"}</Button>
       </form>
     </>}
+    {step === "team-complete" && <div className="mt-5 space-y-5"><p className="text-sm leading-6 text-muted-foreground">Your team account is ready. Continue to admin sign in.</p><Button asChild className="h-11 w-full rounded-sm"><a href="/admin">Continue to admin</a></Button></div>}
     {step === "complete" && <div className="mt-5 space-y-5"><p className="text-sm leading-6 text-muted-foreground">Your password and authenticator are set. Owner access is enabled.</p><Button asChild className="h-11 w-full rounded-sm"><a href="/admin">Continue to admin</a></Button></div>}
   </SetupShell>;
 }

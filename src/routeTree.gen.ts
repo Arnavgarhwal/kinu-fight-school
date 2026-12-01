@@ -11,7 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
-import { Route as AdminAcceptInviteRouteImport } from './routes/admin.accept-invite'
+import { Route as AdminAcceptInviteRouteImport } from './routes/admin_.accept-invite'
 import { Route as DojosSlugRouteImport } from './routes/dojos.$slug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -25,9 +25,9 @@ const AdminRoute = AdminRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminAcceptInviteRoute = AdminAcceptInviteRouteImport.update({
-  id: '/accept-invite',
-  path: '/accept-invite',
-  getParentRoute: () => AdminRoute,
+  id: '/admin_/accept-invite',
+  path: '/admin/accept-invite',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const DojosSlugRoute = DojosSlugRouteImport.update({
   id: '/dojos/$slug',
@@ -37,21 +37,21 @@ const DojosSlugRoute = DojosSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRouteWithChildren
+  '/admin': typeof AdminRoute
   '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/dojos/$slug': typeof DojosSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRouteWithChildren
+  '/admin': typeof AdminRoute
   '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/dojos/$slug': typeof DojosSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/admin': typeof AdminRouteWithChildren
-  '/admin/accept-invite': typeof AdminAcceptInviteRoute
+  '/admin': typeof AdminRoute
+  '/admin_/accept-invite': typeof AdminAcceptInviteRoute
   '/dojos/$slug': typeof DojosSlugRoute
 }
 export interface FileRouteTypes {
@@ -59,12 +59,13 @@ export interface FileRouteTypes {
   fullPaths: '/' | '/admin' | '/admin/accept-invite' | '/dojos/$slug'
   fileRoutesByTo: FileRoutesByTo
   to: '/' | '/admin' | '/admin/accept-invite' | '/dojos/$slug'
-  id: '__root__' | '/' | '/admin' | '/admin/accept-invite' | '/dojos/$slug'
+  id: '__root__' | '/' | '/admin' | '/admin_/accept-invite' | '/dojos/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdminRoute: typeof AdminRouteWithChildren
+  AdminRoute: typeof AdminRoute
+  AdminAcceptInviteRoute: typeof AdminAcceptInviteRoute
   DojosSlugRoute: typeof DojosSlugRoute
 }
 
@@ -84,12 +85,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin/accept-invite': {
-      id: '/admin/accept-invite'
-      path: '/accept-invite'
+    '/admin_/accept-invite': {
+      id: '/admin_/accept-invite'
+      path: '/admin/accept-invite'
       fullPath: '/admin/accept-invite'
       preLoaderRoute: typeof AdminAcceptInviteRouteImport
-      parentRoute: typeof AdminRoute
+      parentRoute: typeof rootRouteImport
     }
     '/dojos/$slug': {
       id: '/dojos/$slug'
@@ -101,19 +102,10 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface AdminRouteChildren {
-  AdminAcceptInviteRoute: typeof AdminAcceptInviteRoute
-}
-
-const AdminRouteChildren: AdminRouteChildren = {
-  AdminAcceptInviteRoute: AdminAcceptInviteRoute,
-}
-
-const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdminRoute: AdminRouteWithChildren,
+  AdminRoute: AdminRoute,
+  AdminAcceptInviteRoute: AdminAcceptInviteRoute,
   DojosSlugRoute: DojosSlugRoute,
 }
 export const routeTree = rootRouteImport

@@ -9,6 +9,7 @@ import {
   isValidOwnerSetupInvitation,
   type OwnerSetupState,
 } from "@/lib/owner-setup-policy";
+import { canAcceptTeamInvitation } from "@/lib/team-invitation-policy";
 
 export type TeamRole = "super_admin" | "admin" | "staff";
 
@@ -539,9 +540,34 @@ export const inviteTeamMember = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const getTeamInvitationStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ token: z.string().trim().min(64).max(100) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const email = typeof context.claims.email === "string" ? context.claims.email : "";
+    const tokenHash = await sha256(data.token);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: invitation, error } = await supabaseAdmin.from("invitations")
+      .select("email, token_hash, expires_at, accepted_at, display_name, username")
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
+    if (error || !invitation || !canAcceptTeamInvitation({
+      email: invitation.email,
+      tokenHash: invitation.token_hash,
+      expiresAt: invitation.expires_at,
+      acceptedAt: invitation.accepted_at,
+    }, email, tokenHash)) {
+      throw new Error("This setup invitation is no longer valid.");
+    }
+    return { displayName: invitation.display_name, username: invitation.username };
+  });
+
 export const completeTeamInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ token: z.string().min(32).max(100) }).parse(input))
+  .inputValidator((input: unknown) => z.object({
+    token: z.string().trim().min(64).max(100),
+    password: z.string().min(12).max(128),
+  }).parse(input))
   .handler(async ({ data, context }) => {
     const email = typeof context.claims.email === "string" ? context.claims.email.toLowerCase() : "";
     const tokenHash = await sha256(data.token);
@@ -550,9 +576,16 @@ export const completeTeamInvitation = createServerFn({ method: "POST" })
       .select("id, email, role, expires_at, accepted_at, display_name, username, permissions")
       .eq("token_hash", tokenHash)
       .maybeSingle();
-    if (error || !invitation || invitation.accepted_at || new Date(invitation.expires_at).getTime() <= Date.now() || invitation.email.toLowerCase() !== email) {
+    if (error || !invitation || !canAcceptTeamInvitation({
+      email: invitation.email,
+      tokenHash,
+      expiresAt: invitation.expires_at,
+      acceptedAt: invitation.accepted_at,
+    }, email, tokenHash)) {
       throw new Error("This setup invitation is no longer valid.");
     }
+    const { error: passwordError } = await supabaseAdmin.auth.admin.updateUserById(context.userId, { password: data.password });
+    if (passwordError) throw new Error("Your password couldn't be saved. Choose a different password and try again.");
     const username = invitation.username;
     const displayName = invitation.display_name;
     const { error: profileError } = await supabaseAdmin.from("profiles").upsert({

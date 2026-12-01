@@ -15,4 +15,5 @@
 - [ ] Update KINU_ADMIN_USERNAME, KINU_ADMIN_PASSWORD, SESSION_SECRET — blocked: secure form declined again; user can set them in Project Settings → Secrets.
 - [x] Owner approved arnavgarhwal@gmail.com as the one-time private owner setup invitation destination.
 - [x] Restore the approved owner setup state and send a fresh one-time link using the current preview address.
+- [x] Fix invitation deep links rendering the admin sign-in page; preserve the owner and team password setup flows on their own screen.
 - [ ] Owner setup completion: open the newest email, create a private password, and enroll Google Authenticator.
