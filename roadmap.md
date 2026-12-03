@@ -17,3 +17,6 @@
 - [x] Restore the approved owner setup state and send a fresh one-time link using the current preview address.
 - [x] Fix invitation deep links rendering the admin sign-in page; preserve the owner and team password setup flows on their own screen.
 - [ ] Owner setup completion: open the newest email, create a private password, and enroll Google Authenticator.
+- [ ] Current request: let the super-admin manage dojo locations, weekly class days/times, and testimonials; show location names on the homepage with full details in a popup.
+- [ ] Current request: create a public articles page and super-admin article editor with image file uploads.
+- [ ] Current request: diagnose why staff invitation email delivery is failing and verify the setup-link path where credentials allow.
