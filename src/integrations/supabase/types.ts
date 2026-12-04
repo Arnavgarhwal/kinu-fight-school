@@ -20,17 +20,18 @@ export type Database = {
           actor_id: string | null
           actor_label: string
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           target_id: string | null
           target_type: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
           actor_label?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_id?: string | null
           target_type?: string | null
@@ -40,7 +41,7 @@ export type Database = {
           actor_id?: string | null
           actor_label?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_id?: string | null
           target_type?: string | null
@@ -64,6 +65,7 @@ export type Database = {
           specialization: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bio?: string | null
           certifications?: string | null
@@ -111,6 +113,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -151,6 +154,7 @@ export type Database = {
           start_time: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           coach_name?: string | null
           created_at?: string
@@ -196,6 +200,7 @@ export type Database = {
           message: string
           starts_on: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dojo_id: string
@@ -230,6 +235,7 @@ export type Database = {
           id: string
           slot_id: string
         }
+        ComputedFields: never
         Insert: {
           cancelled_on: string
           created_at?: string
@@ -279,6 +285,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string
           area?: string
@@ -324,11 +331,12 @@ export type Database = {
           expires_at: string
           id: string
           invited_by: string | null
-          permissions: Json
+          permissions: NonNullable<Json>
           role: Database["public"]["Enums"]["app_role"]
           token_hash: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           created_at?: string
@@ -337,7 +345,7 @@ export type Database = {
           expires_at: string
           id?: string
           invited_by?: string | null
-          permissions?: Json
+          permissions?: NonNullable<Json>
           role: Database["public"]["Enums"]["app_role"]
           token_hash: string
           username?: string
@@ -350,7 +358,7 @@ export type Database = {
           expires_at?: string
           id?: string
           invited_by?: string | null
-          permissions?: Json
+          permissions?: NonNullable<Json>
           role?: Database["public"]["Enums"]["app_role"]
           token_hash?: string
           username?: string
@@ -378,6 +386,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dojo_id?: string | null
@@ -427,6 +436,7 @@ export type Database = {
           locked_until: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           failures?: number
           key: string
@@ -450,6 +460,7 @@ export type Database = {
           used_session_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           code_hash: string
           created_at?: string
@@ -476,6 +487,7 @@ export type Database = {
           session_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           expires_at?: string | null
           granted_at?: string
@@ -504,6 +516,7 @@ export type Database = {
           singleton: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           invitation_sent?: boolean
@@ -543,6 +556,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           button_link?: string | null
           button_text?: string | null
@@ -585,6 +599,7 @@ export type Database = {
           user_id: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           contact_email?: string | null
           created_at?: string
@@ -614,19 +629,20 @@ export type Database = {
           key: string
           updated_at: string
           updated_by: string | null
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
           updated_by?: string | null
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           updated_at?: string
           updated_by?: string | null
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -636,6 +652,7 @@ export type Database = {
           permission: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           granted?: boolean
           permission: string
@@ -655,6 +672,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -686,6 +704,7 @@ export type Database = {
           signed_at: string
           waiver_version: string
         }
+        ComputedFields: never
         Insert: {
           acknowledged: boolean
           created_at?: string
@@ -747,7 +766,7 @@ export type Database = {
         Returns: boolean
       }
       mfa_enrolled: { Args: { _user_id: string }; Returns: boolean }
-      mfa_verified: { Args: never; Returns: boolean }
+      mfa_verified: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       app_role: "super_admin" | "admin" | "staff"
