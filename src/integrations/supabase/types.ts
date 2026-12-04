@@ -14,6 +14,46 @@ export type Database = {
   }
   public: {
     Tables: {
+      articles: {
+        Row: {
+          body: string
+          cover_image_path: string | null
+          created_at: string
+          excerpt: string
+          id: string
+          published_at: string | null
+          slug: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          cover_image_path?: string | null
+          created_at?: string
+          excerpt?: string
+          id?: string
+          published_at?: string | null
+          slug: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          cover_image_path?: string | null
+          created_at?: string
+          excerpt?: string
+          id?: string
+          published_at?: string | null
+          slug?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       audit_log: {
         Row: {
           action: string
@@ -263,6 +303,48 @@ export type Database = {
             columns: ["slot_id"]
             isOneToOne: false
             referencedRelation: "dojo_class_slots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dojo_testimonials: {
+        Row: {
+          created_at: string
+          display_order: number
+          dojo_id: string
+          id: string
+          is_published: boolean
+          quote: string
+          student_name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_order?: number
+          dojo_id: string
+          id?: string
+          is_published?: boolean
+          quote: string
+          student_name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          dojo_id?: string
+          id?: string
+          is_published?: boolean
+          quote?: string
+          student_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dojo_testimonials_dojo_id_fkey"
+            columns: ["dojo_id"]
+            isOneToOne: false
+            referencedRelation: "dojos"
             referencedColumns: ["id"]
           },
         ]

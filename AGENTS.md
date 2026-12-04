@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
+- Keep public articles on a dedicated page and restrict article, dojo, timetable, and testimonial changes to MFA-verified super-admin server functions; article image storage is private, with public access limited to files attached to published articles.
 
 - Keep public and admin pages in TanStack file routes and isolate all private inquiry CRUD and admin credential checks inside server functions; inquiry records contain personal contact details and must never be exposed to anonymous browser queries.
 - Keep standalone pages under full-page routes un-nested with TanStack's trailing-underscore filename convention, so deep links render their own screen instead of the parent page.
