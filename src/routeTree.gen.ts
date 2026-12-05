@@ -11,8 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as ArticlesRouteImport } from './routes/articles'
 import { Route as AdminAcceptInviteRouteImport } from './routes/admin_.accept-invite'
 import { Route as DojosSlugRouteImport } from './routes/dojos.$slug'
+import { Route as ApiPublicArticleImagesFileNameRouteImport } from './routes/api/public/article-images/$fileName'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,6 +24,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArticlesRoute = ArticlesRouteImport.update({
+  id: '/articles',
+  path: '/articles',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminAcceptInviteRoute = AdminAcceptInviteRouteImport.update({
@@ -34,39 +41,72 @@ const DojosSlugRoute = DojosSlugRouteImport.update({
   path: '/dojos/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicArticleImagesFileNameRoute =
+  ApiPublicArticleImagesFileNameRouteImport.update({
+    id: '/api/public/article-images/$fileName',
+    path: '/api/public/article-images/$fileName',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/articles': typeof ArticlesRoute
   '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/dojos/$slug': typeof DojosSlugRoute
+  '/api/public/article-images/$fileName': typeof ApiPublicArticleImagesFileNameRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/articles': typeof ArticlesRoute
   '/admin/accept-invite': typeof AdminAcceptInviteRoute
   '/dojos/$slug': typeof DojosSlugRoute
+  '/api/public/article-images/$fileName': typeof ApiPublicArticleImagesFileNameRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/articles': typeof ArticlesRoute
   '/admin_/accept-invite': typeof AdminAcceptInviteRoute
   '/dojos/$slug': typeof DojosSlugRoute
+  '/api/public/article-images/$fileName': typeof ApiPublicArticleImagesFileNameRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/admin/accept-invite' | '/dojos/$slug'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/articles'
+    | '/admin/accept-invite'
+    | '/dojos/$slug'
+    | '/api/public/article-images/$fileName'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/admin/accept-invite' | '/dojos/$slug'
-  id: '__root__' | '/' | '/admin' | '/admin_/accept-invite' | '/dojos/$slug'
+  to:
+    | '/'
+    | '/admin'
+    | '/articles'
+    | '/admin/accept-invite'
+    | '/dojos/$slug'
+    | '/api/public/article-images/$fileName'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/articles'
+    | '/admin_/accept-invite'
+    | '/dojos/$slug'
+    | '/api/public/article-images/$fileName'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  ArticlesRoute: typeof ArticlesRoute
   AdminAcceptInviteRoute: typeof AdminAcceptInviteRoute
   DojosSlugRoute: typeof DojosSlugRoute
+  ApiPublicArticleImagesFileNameRoute: typeof ApiPublicArticleImagesFileNameRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -85,6 +125,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/articles': {
+      id: '/articles'
+      path: '/articles'
+      fullPath: '/articles'
+      preLoaderRoute: typeof ArticlesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin_/accept-invite': {
       id: '/admin_/accept-invite'
       path: '/admin/accept-invite'
@@ -99,14 +146,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DojosSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/article-images/$fileName': {
+      id: '/api/public/article-images/$fileName'
+      path: '/api/public/article-images/$fileName'
+      fullPath: '/api/public/article-images/$fileName'
+      preLoaderRoute: typeof ApiPublicArticleImagesFileNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  ArticlesRoute: ArticlesRoute,
   AdminAcceptInviteRoute: AdminAcceptInviteRoute,
   DojosSlugRoute: DojosSlugRoute,
+  ApiPublicArticleImagesFileNameRoute: ApiPublicArticleImagesFileNameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

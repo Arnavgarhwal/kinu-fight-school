@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowDown, ArrowRight, ArrowUpRight, CalendarClock, Check, LineChart, MapPin, Shield, Sparkles, Target, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PublicShell } from "@/components/site/PublicShell";
+import { DojoDetailsDialog } from "@/components/site/DojoDetailsDialog";
 import { submitKinuInquiry } from "@/lib/kinu-admin.functions";
 import { coachesQueryOptions, dojosQueryOptions } from "@/lib/public-queries";
 import { DISCIPLINES, INQUIRY_PROGRAMS, PERSONAL_TRAINING, PT_GOALS, PT_TIMINGS, programCards, type InquiryProgram } from "@/lib/programs";
@@ -82,6 +83,7 @@ function KeeayoHome() {
   const { data: dojos } = useSuspenseQuery(dojosQueryOptions);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [selectedDojoSlug, setSelectedDojoSlug] = useState<string | null>(null);
   const [program, setProgram] = useState<InquiryProgram | "">("");
   const [dojoId, setDojoId] = useState("");
   const submitInquiry = useServerFn(submitKinuInquiry);
@@ -227,19 +229,13 @@ function KeeayoHome() {
 
       <section id="locations" className="kinu-section kinu-grid-lines">
         <div className="kinu-container">
-          <SectionHeading number="04" eyebrow="Come train with us" title={<>Dojo<br /><span className="text-kinu-red">Locations.</span></>} copy="There’s room on the mat for you. Pick a dojo to see its address, programs and class timings." />
-          <div className="grid gap-px border border-border bg-border md:grid-cols-2">
-            {dojos.map((dojo, index) => <div key={dojo.id} className="flex min-h-52 flex-col justify-between bg-background p-6 md:min-h-64 md:p-9">
-              <div className="flex items-center justify-between"><span className="grid size-10 place-items-center border border-border text-kinu-gold"><MapPin size={18} /></span><span className="font-display text-3xl text-foreground/10">{String(index + 1).padStart(2, "0")}</span></div>
-              <div><h3 className="kinu-display text-3xl md:text-4xl">{dojo.name}</h3><p className="mt-2 text-sm text-muted-foreground">{dojo.area}</p></div>
-              <Link to="/dojos/$slug" params={{ slug: dojo.slug }} className="mt-5 inline-flex h-11 w-fit items-center gap-2 rounded-sm border border-border px-4 text-xs font-bold uppercase tracking-[0.1em] transition-colors hover:border-kinu-red hover:text-kinu-red">View dojo <ArrowUpRight size={15} className="text-kinu-red" /></Link>
-            </div>)}
-            {dojos.length < 2 && <div className="flex min-h-52 flex-col justify-between bg-background p-6 md:min-h-64 md:p-9">
-              <div className="flex items-center justify-between"><span className="grid size-10 place-items-center border border-dashed border-border text-muted-foreground"><MapPin size={18} /></span><span className="font-display text-3xl text-foreground/10">{String(dojos.length + 1).padStart(2, "0")}</span></div>
-              <div><h3 className="kinu-display text-3xl text-muted-foreground md:text-4xl">Coming soon</h3><p className="mt-2 text-sm text-muted-foreground">A new Keeayo Academy dojo is on the way.</p></div>
-              <span />
-            </div>}
-          </div>
+          <SectionHeading number="04" eyebrow="Come train with us" title={<>Dojo<br /><span className="text-kinu-red">Locations.</span></>} copy="Choose a location to see class days, timings, student stories, and directions." />
+          {dojos.length ? <div className="divide-y divide-border border-y border-border">
+            {dojos.map((dojo, index) => <Button key={dojo.id} type="button" variant="ghost" onClick={() => setSelectedDojoSlug(dojo.slug)} className="flex h-auto min-h-20 w-full justify-between rounded-none px-2 py-5 text-left hover:bg-accent/50 sm:px-4">
+              <span className="flex min-w-0 items-center gap-5"><span className="font-display text-xl text-kinu-gold">{String(index + 1).padStart(2, "0")}</span><span className="kinu-display break-words text-3xl sm:text-4xl">{dojo.name}</span></span><ArrowUpRight className="size-5 shrink-0 text-kinu-red" />
+            </Button>)}
+          </div> : <p className="border-y border-border py-10 text-sm text-muted-foreground">Dojo locations will be listed here soon.</p>}
+          {selectedDojoSlug && <DojoDetailsDialog slug={selectedDojoSlug} open onOpenChange={(open) => { if (!open) setSelectedDojoSlug(null); }} />}
         </div>
       </section>
 

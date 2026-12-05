@@ -45,6 +45,29 @@ export const listPublicDojos = createServerFn({ method: "GET" }).handler(async (
   return data;
 });
 
+export const listPublicArticles = createServerFn({ method: "GET" }).handler(async () => {
+  const { data, error } = await publicClient()
+    .from("articles")
+    .select("id, slug, title, excerpt, body, cover_image_path, published_at")
+    .eq("status", "published")
+    .order("published_at", { ascending: false });
+  if (error) {
+    console.error("Articles could not be loaded.", error);
+    throw new Error("Articles couldn't be loaded.");
+  }
+  return data.map((article) => ({
+    id: article.id,
+    slug: article.slug,
+    title: article.title,
+    excerpt: article.excerpt,
+    body: article.body,
+    published_at: article.published_at,
+    cover_image_url: article.cover_image_path
+      ? `/api/public/article-images/${encodeURIComponent(article.cover_image_path)}`
+      : null,
+  }));
+});
+
 export const getPublicDojo = createServerFn({ method: "GET" })
   .inputValidator((input: unknown) => z.object({ slug: z.string().min(1).max(120) }).parse(input))
   .handler(async ({ data }) => {
@@ -61,12 +84,13 @@ export const getPublicDojo = createServerFn({ method: "GET" })
     if (!dojo) return null;
 
     const today = nowInIndia();
-    const [slots, notices, cancellations] = await Promise.all([
+    const [slots, notices, cancellations, testimonials] = await Promise.all([
       client.from("dojo_class_slots").select("id, day_of_week, start_time, end_time, program, level, coach_name, note").eq("dojo_id", dojo.id).order("day_of_week").order("start_time"),
       client.from("dojo_notices").select("id, message, starts_on, ends_on").eq("dojo_id", dojo.id).order("created_at", { ascending: false }),
       client.from("dojo_slot_cancellations").select("slot_id").eq("dojo_id", dojo.id).eq("cancelled_on", today.isoDate),
+      client.from("dojo_testimonials").select("id, student_name, quote, display_order").eq("dojo_id", dojo.id).eq("is_published", true).order("display_order"),
     ]);
-    const failed = slots.error ?? notices.error ?? cancellations.error;
+    const failed = slots.error ?? notices.error ?? cancellations.error ?? testimonials.error;
     if (failed) {
       console.error("Dojo timetable could not be loaded.", failed);
       throw new Error("Class timings couldn't be loaded.");
@@ -80,6 +104,7 @@ export const getPublicDojo = createServerFn({ method: "GET" })
       slots: slots.data ?? [],
       notices: activeNotices,
       cancelledTodayIds: (cancellations.data ?? []).map((row) => row.slot_id),
+      testimonials: testimonials.data ?? [],
       today,
     };
   });
